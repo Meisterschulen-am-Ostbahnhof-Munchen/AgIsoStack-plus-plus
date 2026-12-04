@@ -3560,6 +3560,8 @@ namespace isobus
 						// The application can leave an object it has no data input for only selected, such as an Input Boolean (F.6)
 						const bool openedForEdit = openForInput && (objectID == managedWorkingSet->get_object_open_for_input());
 						send_select_input_object_response(objectID, 0, openedForEdit ? SelectInputObjectResponse::ObjectIsOpenedForEdit : SelectInputObjectResponse::ObjectIsSelected, message.get_source_control_function());
+						// Navigating to or activating an input object ends a mask lock like operator input does (ISO 11783-6:2018 F.46, F.47 byte 3 bit 6)
+						release_mask_lock(managedWorkingSet);
 						process_macro(targetObject, EventID::OnInputFieldSelection, targetObject->get_object_type(), managedWorkingSet);
 					}
 				}
