@@ -10,7 +10,6 @@
 #include "isobus/isobus/can_stack_logger.hpp"
 
 #include <cstring>
-
 #include <limits>
 
 namespace isobus

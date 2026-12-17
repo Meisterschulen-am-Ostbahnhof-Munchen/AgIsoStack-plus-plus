@@ -3931,21 +3931,6 @@ TEST(VIRTUAL_TERMINAL_OBJECT_TESTS, OutputGraphicAttributeIDsMatchAnnexB)
 	EXPECT_EQ(arched.get_target_value(), 30);
 }
 
-TEST(VIRTUAL_TERMINAL_OBJECT_TESTS, AuxiliaryControlDesignatorType2WithANullReferenceIsValid)
-{
-	// A NULL auxiliary object reference is valid; checking it must not look up a missing object
-	std::map<std::uint16_t, std::shared_ptr<VTObject>> objects;
-	auto designator = std::make_shared<AuxiliaryControlDesignatorType2>();
-	designator->set_id(10);
-	designator->set_auxiliary_object_id(NULL_OBJECT_ID);
-	objects[designator->get_id()] = designator;
-
-	EXPECT_TRUE(designator->get_is_valid(objects));
-
-	designator->set_auxiliary_object_id(99); // Missing object
-	EXPECT_FALSE(designator->get_is_valid(objects));
-}
-
 TEST(VIRTUAL_TERMINAL_OBJECT_TESTS, ScaledGraphicAttributeIDsMatchAnnexB)
 {
 	std::map<std::uint16_t, std::shared_ptr<VTObject>> objects;
@@ -3963,4 +3948,19 @@ TEST(VIRTUAL_TERMINAL_OBJECT_TESTS, ScaledGraphicAttributeIDsMatchAnnexB)
 	// The type is read-only (bracketed AID), so Change Attribute rejects it
 	EXPECT_FALSE(scaled.set_attribute(0, 1, objects, error));
 	EXPECT_EQ(error, VTObject::AttributeError::InvalidAttributeID);
+}
+
+TEST(VIRTUAL_TERMINAL_OBJECT_TESTS, AuxiliaryControlDesignatorType2WithANullReferenceIsValid)
+{
+	// A NULL auxiliary object reference is valid; checking it must not look up a missing object
+	std::map<std::uint16_t, std::shared_ptr<VTObject>> objects;
+	auto designator = std::make_shared<AuxiliaryControlDesignatorType2>();
+	designator->set_id(10);
+	designator->set_auxiliary_object_id(NULL_OBJECT_ID);
+	objects[designator->get_id()] = designator;
+
+	EXPECT_TRUE(designator->get_is_valid(objects));
+
+	designator->set_auxiliary_object_id(99); // Missing object
+	EXPECT_FALSE(designator->get_is_valid(objects));
 }

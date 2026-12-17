@@ -47,6 +47,8 @@ set(TEST_SRC
     hardware_interface_tests.cpp
     candlelight_bittiming_tests.cpp
     candlelight_io_tests.cpp
+    candlelight_device_list_tests.cpp
+    socket_can_device_list_tests.cpp
     vt_client_tests.cpp
     vt_client_state_tracker_tests.cpp
     vt_server_tests.cpp
@@ -69,6 +71,7 @@ set(TEST_SRC
     logger_tests.cpp
     heartbeat_tests.cpp
     tc_server_tests.cpp
+    system_timing_tests.cpp
     helpers/test_time_source.cpp
     vt_server_managed_working_set_tests.cpp
     helpers/control_function_helpers.cpp
