@@ -306,9 +306,10 @@ namespace isobus
 	{
 		bool retVal = false;
 
-		// ISO 11783-12 A.13 reserves '#' in Hardware ID.
+		// ISO 11783-12 A.13 reserves '#' in Hardware ID, but the AEF database
+		// registers hardware IDs as "<number>#<model>", which AEF MinCF-1343
+		// compares against, so '#' is accepted here (espVT AEF bench patch).
 		if ((field < ECUIdentificationFields::NumberOfFields) &&
-		    ((ECUIdentificationFields::HardwareID != field) || (std::string::npos == value.find('#'))) &&
 		    is_valid_identification_field(value))
 		{
 			ecuIdentificationFields[static_cast<std::size_t>(field)] = value + "*";
