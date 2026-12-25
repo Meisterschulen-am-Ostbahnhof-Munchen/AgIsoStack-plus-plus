@@ -46,10 +46,27 @@ if("WindowsCandleLight" IN_LIST CAN_DRIVER)
   if(NOT WIN32)
     message(FATAL_ERROR "WindowsCandleLight requires Windows and WinUSB")
   endif()
-  list(APPEND HARDWARE_INTEGRATION_SRC "candlelight_windows_plugin.cpp"
-       "candlelight_bittiming.hpp" "candlelight_device_list.hpp"
-       "candlelight_overlapped.hpp")
+  list(
+    APPEND
+    HARDWARE_INTEGRATION_SRC
+    "candlelight_windows_plugin.cpp"
+    "candlelight_bittiming.hpp"
+    "candlelight_device_list.hpp"
+    "candlelight_overlapped.hpp"
+    "candlelight_protocol.hpp")
   list(APPEND HARDWARE_INTEGRATION_INCLUDE "candlelight_windows_plugin.hpp")
+endif()
+if("AndroidCandleLight" IN_LIST CAN_DRIVER)
+  if(NOT ANDROID)
+    message(
+      FATAL_ERROR
+        "AndroidCandleLight requires an Android NDK build. Use WindowsCandleLight on Windows, or SocketCAN (gs_usb) on Linux."
+    )
+  endif()
+  list(APPEND HARDWARE_INTEGRATION_SRC "candlelight_android_plugin.cpp"
+       "candlelight_bittiming.hpp" "candlelight_protocol.hpp"
+       "candlelight_usb_descriptors.hpp")
+  list(APPEND HARDWARE_INTEGRATION_INCLUDE "candlelight_android_plugin.hpp")
 endif()
 if("WindowsPCANBasic" IN_LIST CAN_DRIVER)
   list(APPEND HARDWARE_INTEGRATION_SRC "pcan_basic_windows_plugin.cpp")
@@ -131,6 +148,11 @@ if("NTCAN" IN_LIST CAN_DRIVER)
   list(APPEND HARDWARE_INTEGRATION_SRC "ntcan_plugin.cpp")
   list(APPEND HARDWARE_INTEGRATION_INCLUDE "ntcan_plugin.hpp")
 endif()
+if("AX141150" IN_LIST CAN_DRIVER)
+  list(APPEND HARDWARE_INTEGRATION_SRC "axiomatic_ax141150_plugin.cpp"
+       "axiomatic_ax141150_device_list.hpp")
+  list(APPEND HARDWARE_INTEGRATION_INCLUDE "axiomatic_ax141150_plugin.hpp")
+endif()
 if("SILKit" IN_LIST CAN_DRIVER)
   list(APPEND HARDWARE_INTEGRATION_SRC "sil_kit_plugin.cpp")
   list(APPEND HARDWARE_INTEGRATION_INCLUDE "sil_kit_plugin.hpp")
@@ -169,6 +191,9 @@ if(ESP_PLATFORM)
 endif()
 if("WindowsCandleLight" IN_LIST CAN_DRIVER)
   target_link_libraries(HardwareIntegration PRIVATE setupapi winusb cfgmgr32)
+endif()
+if(WIN32 AND "AX141150" IN_LIST CAN_DRIVER)
+  target_link_libraries(HardwareIntegration PRIVATE setupapi)
 endif()
 
 if("WindowsPCANBasic" IN_LIST CAN_DRIVER)
