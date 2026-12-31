@@ -2294,6 +2294,7 @@ TEST_F(VirtualTerminalTest, ObjectMetadataTests)
 	EXPECT_EQ(5, clientUnderTest.test_wrapper_get_minimum_object_length(VirtualTerminalObjectType::ObjectPointer));
 	EXPECT_EQ(5, clientUnderTest.test_wrapper_get_minimum_object_length(VirtualTerminalObjectType::Macro));
 	EXPECT_EQ(5, clientUnderTest.test_wrapper_get_minimum_object_length(VirtualTerminalObjectType::ColourMap));
+	EXPECT_EQ(6, clientUnderTest.test_wrapper_get_minimum_object_length(VirtualTerminalObjectType::ColourPalette));
 	EXPECT_EQ(34, clientUnderTest.test_wrapper_get_minimum_object_length(VirtualTerminalObjectType::GraphicsContext));
 	EXPECT_EQ(6, clientUnderTest.test_wrapper_get_minimum_object_length(VirtualTerminalObjectType::AuxiliaryControlDesignatorType2));
 	EXPECT_EQ(8, clientUnderTest.test_wrapper_get_minimum_object_length(VirtualTerminalObjectType::GraphicData));
@@ -3351,6 +3352,9 @@ TEST_F(VirtualTerminalTest, TestNumberBytesInVariableLengthObjects)
 	EXPECT_EQ(11, clientUnderTest.test_wrapper_get_number_bytes_in_object(graphicData, sizeof(graphicData)));
 	graphicData[4] = graphicData[5] = graphicData[6] = graphicData[7] = 0xFF; // Runs past the end of the pool
 	EXPECT_EQ(0, clientUnderTest.test_wrapper_get_number_bytes_in_object(graphicData, sizeof(graphicData)));
+	// Colour Palette with 2 colours
+	std::uint8_t colourPalette[] = { 0x01, 0x00, static_cast<std::uint8_t>(VirtualTerminalObjectType::ColourPalette), 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+	EXPECT_EQ(14, clientUnderTest.test_wrapper_get_number_bytes_in_object(colourPalette, sizeof(colourPalette)));
 
 	// Working Set Special Controls with 1 language pair
 	std::uint8_t specialControls[] = { 0x01, 0x00, static_cast<std::uint8_t>(VirtualTerminalObjectType::WorkingSetSpecialControls), 0x09, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0x01, 'e', 'n', 'U', 'S' };
