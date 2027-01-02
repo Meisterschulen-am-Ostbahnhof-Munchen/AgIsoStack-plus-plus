@@ -125,6 +125,7 @@ namespace isobus
 		OnChangeChildPosition = 26, ///< Change Child Position command
 		OnPointingEventPress = 27, ///< Operator touches/clicks an area that causes a pointing event
 		OnPointingEventRelease = 28, ///< Operator touch/click is released
+		OnKeyPressAborted = 29, ///< The press of a Soft Key or Button is aborted, from VT version 7 on
 		ProprietaryRangeBegin = 240, ///< Proprietary range begin
 		ProprietaryRangeEnd = 254, ///< Proprietary range end
 		UseExtendedMacroReference = 255 ///< This is not an event. When value is found in the event list of an object, it indicates that a 16 bit Macro Object ID reference is used

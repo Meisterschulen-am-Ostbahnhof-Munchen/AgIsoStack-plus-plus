@@ -3632,6 +3632,7 @@ namespace isobus
 			case static_cast<std::uint8_t>(EventID::OnChangeChildPosition):
 			case static_cast<std::uint8_t>(EventID::OnPointingEventPress):
 			case static_cast<std::uint8_t>(EventID::OnPointingEventRelease):
+			case static_cast<std::uint8_t>(EventID::OnKeyPressAborted):
 			{
 				retVal = static_cast<EventID>(eventByte);
 				break;
@@ -3643,6 +3644,11 @@ namespace isobus
 			}
 		}
 		return retVal;
+	}
+
+	void VirtualTerminalWorkingSetBase::set_key_press_aborted_event_supported(bool supported)
+	{
+		isKeyPressAbortedEventSupported = supported;
 	}
 
 	bool VirtualTerminalWorkingSetBase::parse_iop_into_objects(std::uint8_t *iopData, std::uint32_t iopLength, std::uint32_t *objectsLength)
@@ -3706,6 +3712,10 @@ namespace isobus
 			return false;
 		}
 
+		const auto is_event_supported = [this](EventID eventID) {
+			return (EventID::Reserved != eventID) && ((EventID::OnKeyPressAborted != eventID) || isKeyPressAbortedEventSupported);
+		};
+
 		// A 16-bit reference takes two of the 2-byte groupings in the count
 		std::uint_fast8_t i = 0;
 		while (i < numberOfMacrosToFollow)
@@ -3720,7 +3730,7 @@ namespace isobus
 
 				auto macroID = static_cast<std::uint16_t>(static_cast<std::uint16_t>(iopData[1]) | (static_cast<std::uint16_t>(iopData[3]) << 8));
 				auto eventID = get_event_from_byte(iopData[2]);
-				if (EventID::Reserved != eventID)
+				if (is_event_supported(eventID))
 				{
 					object->add_macro({ eventID, macroID });
 				}
@@ -3739,7 +3749,7 @@ namespace isobus
 			}
 			else
 			{
-				if (EventID::Reserved != get_event_from_byte(iopData[0]))
+				if (is_event_supported(get_event_from_byte(iopData[0])))
 				{
 					object->add_macro({ get_event_from_byte(iopData[0]), iopData[1] });
 				}

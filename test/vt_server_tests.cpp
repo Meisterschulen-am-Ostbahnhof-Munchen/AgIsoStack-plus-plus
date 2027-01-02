@@ -3565,6 +3565,62 @@ TEST_F(VirtualTerminalServerBusTest, AVersion7VTReportsItsVersionAndKeepsTheVers
 	EXPECT_EQ(0xFF, response.data[7]);
 }
 
+TEST_F(VirtualTerminalServerBusTest, ChangeSizeAppliesToGraphicObjectsFromVersion7)
+{
+	// The polygon and line pool plus Scaled Graphic 7 (100 x 50) and Picture Graphic 8 (width 10, 2 x 1 pixels), on no mask
+	std::vector<std::uint8_t> pool = POLYGON_AND_LINE_OBJECT_POOL;
+	pool.insert(pool.end(), { 0x07, 0x00, 0x30, 0x64, 0x00, 0x32, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0x00 });
+	pool.insert(pool.end(), { 0x08, 0x00, 0x14, 0x0A, 0x00, 0x02, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01 });
+
+	server->version = VirtualTerminalBase::VTVersion::Version6;
+	ASSERT_TRUE(upload_pool(pool));
+	const auto workingSet = server->get_active_working_set();
+	ASSERT_NE(nullptr, workingSet);
+	const auto scaledGraphic = workingSet->get_object_by_id(7);
+	const auto pictureGraphic = workingSet->get_object_by_id(8);
+	ASSERT_NE(nullptr, scaledGraphic);
+	ASSERT_NE(nullptr, pictureGraphic);
+
+	CANMessageFrame response = {};
+	ASSERT_TRUE(send_and_poll({ 0xA6, 0x07, 0x00, 0x14, 0x00, 0x1E, 0x00, 0xFF }, response));
+	EXPECT_EQ(0x01, response.data[3]);
+	EXPECT_EQ(100, scaledGraphic->get_width());
+
+	server->version = VirtualTerminalBase::VTVersion::Version7;
+	ASSERT_TRUE(send_and_poll({ 0xA6, 0x07, 0x00, 0x14, 0x00, 0x1E, 0x00, 0xFF }, response));
+	EXPECT_EQ(0x00, response.data[3]);
+	EXPECT_EQ(20, scaledGraphic->get_width());
+	EXPECT_EQ(30, scaledGraphic->get_height());
+	ASSERT_TRUE(send_and_poll({ 0xA6, 0x08, 0x00, 0x14, 0x00, 0x1E, 0x00, 0xFF }, response));
+	EXPECT_EQ(0x00, response.data[3]);
+	EXPECT_EQ(20, pictureGraphic->get_width());
+}
+
+TEST_F(VirtualTerminalServerBusTest, TheKeyPressAbortedEventExistsFromVersion7)
+{
+	// The polygon and line pool plus Key 8 with macro 5 on event 29
+	std::vector<std::uint8_t> pool = POLYGON_AND_LINE_OBJECT_POOL;
+	pool.insert(pool.end(), { 0x08, 0x00, 0x05, 0x00, 0x01, 0x00, 0x01, 0x1D, 0x05 });
+
+	server->version = VirtualTerminalBase::VTVersion::Version7;
+	ASSERT_TRUE(upload_pool(pool));
+	const auto workingSet = server->get_active_working_set();
+	ASSERT_NE(nullptr, workingSet);
+	const auto key = workingSet->get_object_by_id(8);
+	ASSERT_NE(nullptr, key);
+	ASSERT_EQ(1, key->get_number_macros());
+	EXPECT_EQ(EventID::OnKeyPressAborted, key->get_macro(0).event);
+}
+
+TEST_F(VirtualTerminalServerBusTest, TheKeyPressAbortedEventIsRejectedBeforeVersion7)
+{
+	std::vector<std::uint8_t> pool = POLYGON_AND_LINE_OBJECT_POOL;
+	pool.insert(pool.end(), { 0x08, 0x00, 0x05, 0x00, 0x01, 0x00, 0x01, 0x1D, 0x05 });
+
+	server->version = VirtualTerminalBase::VTVersion::Version6;
+	EXPECT_FALSE(upload_pool(pool));
+}
+
 TEST_F(VirtualTerminalServerBusTest, ExtendedGetVersionsResponseWithNoVersionsIsPaddedToOneFrame)
 {
 	server->version = VirtualTerminalBase::VTVersion::Version5;

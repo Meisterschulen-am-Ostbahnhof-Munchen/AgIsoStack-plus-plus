@@ -109,6 +109,10 @@ namespace isobus
 		/// @returns The parent of the faulting object, or NULL_OBJECT_ID if no object parsed before it lists it
 		std::uint16_t get_object_pool_faulting_parent_object_id();
 
+		/// @brief Sets if the object pool may use EventID::OnKeyPressAborted, which exists from VT version 7 on
+		/// @param[in] supported true to accept the event, false (the default) to reject an object pool that uses it
+		void set_key_press_aborted_event_supported(bool supported);
+
 	protected:
 		/// @brief Checks if an object can replace the object with the same ID, and logs a replacement by another type
 		/// @details During an upload any type can replace any other. In an active pool only an Object Pointer can replace,
@@ -197,6 +201,7 @@ namespace isobus
 		std::uint16_t workingSetID = NULL_OBJECT_ID; ///< Stores the object ID of the working set object itself
 		std::uint16_t faultingObjectID = NULL_OBJECT_ID; ///< Stores the faulting object ID to send to a client when parsing the pool fails
 		std::uint16_t faultingParentObjectID = NULL_OBJECT_ID; ///< Stores the parent of the faulting object, if set_object_pool_fault() set it
+		bool isKeyPressAbortedEventSupported = false; ///< Tells if the object pool may use EventID::OnKeyPressAborted
 		bool isFaultingParentObjectIDSet = false; ///< Tells if faultingParentObjectID is set, or if the parent has to be looked up in this object tree
 	};
 } // namespace isobus

@@ -2381,6 +2381,7 @@ namespace isobus
 				auto newWorkingSet = std::make_shared<VirtualTerminalServerManagedWorkingSet>(message.get_source_control_function());
 				newWorkingSet->set_working_set_maintenance_message_timestamp_ms(rxMessageArrivalTimestamp_ms);
 				newWorkingSet->set_working_set_version(clientVersion);
+				newWorkingSet->set_key_press_aborted_event_supported(7 <= get_vt_version_byte(get_version()));
 				update_activation_message_state(newWorkingSet->get_control_function(), clientVersion);
 				managedWorkingSetList.emplace_back(newWorkingSet);
 
@@ -4967,6 +4968,31 @@ namespace isobus
 							success = true;
 							LOG_DEBUG("[VT Server]: Client %u change size command: Object: %u, Width: %u, Height: %u", managedWorkingSet->get_control_function()->get_address(), objectID, newWidth, newHeight);
 							onRepaintEventDispatcher.call(managedWorkingSet);
+						}
+						break;
+
+						case VirtualTerminalObjectType::GraphicsContext: // The size of the viewport
+						case VirtualTerminalObjectType::PictureGraphic:
+						case VirtualTerminalObjectType::ScaledGraphic:
+						{
+							// The command applies to these objects from VT version 7 on
+							if (7 <= get_vt_version_byte(get_version()))
+							{
+								targetObject->set_width(newWidth);
+
+								// The height of a Picture Graphic follows from its width
+								if (VirtualTerminalObjectType::PictureGraphic != targetObject->get_object_type())
+								{
+									targetObject->set_height(newHeight);
+								}
+								success = true;
+								onRepaintEventDispatcher.call(managedWorkingSet);
+							}
+							else
+							{
+								LOG_WARNING("[VT Server]: Client %u change size command: object %u can't be resized before VT version 7", managedWorkingSet->get_control_function()->get_address(), objectID);
+								send_change_size_response(objectID, get_bit(static_cast<std::uint8_t>(ChangeSizeErrorBit::InvalidObjectID)), message.get_source_control_function());
+							}
 						}
 						break;
 
