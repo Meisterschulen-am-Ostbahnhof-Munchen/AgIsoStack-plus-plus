@@ -1452,6 +1452,56 @@ TEST_F(VirtualTerminalServerBusTest, StatusMessageIsSentOnAFixedOneSecondGrid)
 	EXPECT_TRUE(sentOnTheGrid);
 }
 
+// A large transfer takes long to process, and the End of Object Pool behind it still waits in the CAN stack when the status message is due
+TEST_F(VirtualTerminalServerBusTest, StatusMessageWaitsForTheEndOfObjectPoolAfterATransfer)
+{
+	// Runs update() after the given delay, and returns the busy codes of each VT Status message it sent
+	const auto busy_codes_after_ms = [this](std::uint32_t delay_ms) {
+		CANMessageFrame frame = {};
+		std::vector<std::uint8_t> busyCodes;
+		time_source.simulate_delay_ms(delay_ms);
+		testPlugin.clear_queue();
+		server->run_update();
+		CANHardwareInterface::update();
+		while (testPlugin.read_frame(frame, 10))
+		{
+			if ((0xE6 == get_pdu_format(frame)) && (0xFE == frame.data[0]))
+			{
+				busyCodes.push_back(frame.data[6]);
+			}
+		}
+		return busyCodes;
+	};
+	const std::vector<std::uint8_t> noStatus;
+
+	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+	ASSERT_EQ((std::vector<std::uint8_t>{ 0x00 }), busy_codes_after_ms(1500));
+
+	receive_from_client(internalECU, client, { 0xFF, 0x00, 0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF }); // Keeps the working set alive
+	// Due in the update() that processes the transfer, and again in the next one
+	receive_from_client_without_processing(internalECU, client, { 0x11, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA });
+	EXPECT_EQ(noStatus, busy_codes_after_ms(1000));
+	EXPECT_EQ(noStatus, busy_codes_after_ms(5));
+
+	// Without an End of Object Pool it is only held for a short time, also when more transfers follow
+	receive_from_client_without_processing(internalECU, client, { 0x11, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA });
+	EXPECT_EQ(noStatus, busy_codes_after_ms(5));
+	receive_from_client_without_processing(internalECU, client, { 0x11, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA });
+	EXPECT_EQ((std::vector<std::uint8_t>{ 0x00 }), busy_codes_after_ms(10));
+
+	// The hold does not move the one second grid, and a transfer that is long over does not hold the next status message
+	EXPECT_EQ(noStatus, busy_codes_after_ms(970));
+	EXPECT_EQ((std::vector<std::uint8_t>{ 0x00 }), busy_codes_after_ms(10));
+
+	// With an End of Object Pool that arrives meanwhile, it reports that the VT is busy
+	receive_from_client(internalECU, client, { 0xFF, 0x00, 0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF }); // Keeps the working set alive
+	receive_from_client_without_processing(internalECU, client, { 0x11, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA });
+	EXPECT_EQ(noStatus, busy_codes_after_ms(1000));
+	time_source.simulate_delay_ms(20);
+	receive_from_client_without_processing(internalECU, client, { 0x12, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+	EXPECT_EQ((std::vector<std::uint8_t>{ 0x10 }), busy_codes_after_ms(0));
+}
+
 TEST_F(VirtualTerminalServerBusTest, StatusMessageAfterALateOneWaitsAtLeastNineTenthsOfASecond)
 {
 	const auto status_sent_after_ms = [this](std::uint32_t delay_ms) {

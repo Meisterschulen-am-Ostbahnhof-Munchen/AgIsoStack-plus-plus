@@ -1603,6 +1603,12 @@ namespace isobus
 		/// @returns true if the message was sent, otherwise false
 		bool send_status_message() const;
 
+		/// @brief Checks if a due VT Status message has to wait, as the End of Object Pool of a processed transfer may be on its way
+		/// @details A large transfer takes long to process. The End of Object Pool that follows it then still waits in the CAN stack,
+		/// and the status message would report that the VT is not busy. Each status message is held only once.
+		/// @returns True if the status message has to wait, otherwise false
+		bool get_is_status_message_held();
+
 		/// @brief Checks if an End of Object Pool message was received that update() has not processed yet
 		/// @returns True if one waits in the queue, otherwise false
 		bool is_end_of_object_pool_queued() const;
@@ -1670,6 +1676,7 @@ namespace isobus
 		static constexpr std::uint32_t WORKING_SET_MAINTENANCE_TIMEOUT_MS = 3000; ///< A working set master has shut down if it sends no Working Set Maintenance message for this long (ISO 11783-6 4.6.9)
 		static constexpr std::uint32_t STATUS_MESSAGE_INTERVAL_MS = 1000; ///< The VT Status message is sent once per this period (ISO 11783-6 Annex G.2)
 		static constexpr std::uint32_t MIN_STATUS_MESSAGE_SPACING_MS = 200; ///< A changed VT Status message is sent at most 5 times per second (ISO 11783-6 Annex G.2)
+		static constexpr std::uint32_t STATUS_MESSAGE_HOLD_AFTER_TRANSFER_MS = 20; ///< How long a due VT Status message waits for the End of Object Pool after a transfer
 		static constexpr std::uint32_t DEFAULT_MAX_RX_QUEUE_SIZE_BYTES = 524288; ///< The default limit on the bytes of received messages waiting for update(), see set_max_rx_queue_size()
 
 		EventDispatcher<std::shared_ptr<VirtualTerminalServerManagedWorkingSet>> onRepaintEventDispatcher; ///< Event dispatcher for repaint events
@@ -1685,6 +1692,10 @@ namespace isobus
 		std::map<std::shared_ptr<VirtualTerminalServerManagedWorkingSet>, bool> managedWorkingSetIopLoadStateMap; ///< A map to hold the IOP load state per session
 		std::shared_ptr<VirtualTerminalServerManagedWorkingSet> activeWorkingSet; ///< The active working set
 		std::uint32_t statusMessageTimestamp_ms = 0; ///< The timestamp of the last status message sent
+		std::uint32_t objectPoolTransferTimestamp_ms = 0; ///< When update() had processed the last Object Pool Transfer message
+		std::uint32_t statusMessageHoldTimestamp_ms = 0; ///< Since when the due VT Status message is held, if isStatusMessageHeld is true
+		bool wasObjectPoolTransferProcessed = false; ///< True if update() has processed an Object Pool Transfer message, until the next VT Status message
+		bool isStatusMessageHeld = false; ///< True while a due VT Status message waits for the End of Object Pool
 		std::uint16_t activeWorkingSetDataMaskObjectID = NULL_OBJECT_ID; ///< The object ID of the active working set's data mask
 		std::uint16_t activeWorkingSetSoftkeyMaskObjectID = NULL_OBJECT_ID; ///< The object ID of the active working set's soft key mask
 		std::uint8_t activeWorkingSetMasterAddress = NULL_CAN_ADDRESS; ///< The address of the active working set's master

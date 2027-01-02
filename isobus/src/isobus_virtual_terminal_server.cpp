@@ -3793,6 +3793,8 @@ namespace isobus
 				tempPool.erase(tempPool.begin()); // Strip off the mux byte (double ouch, good thing this is rare)
 				LOG_INFO("[VT Server]: An ecu at address %u transferred %u bytes of object pool data to us.", message.get_identifier().get_source_address(), static_cast<std::uint32_t>(tempPool.size()));
 				managedWorkingSet->add_iop_raw_data(tempPool);
+				objectPoolTransferTimestamp_ms = SystemTiming::get_timestamp_ms();
+				wasObjectPoolTransferProcessed = true;
 			}
 			break;
 
@@ -8433,6 +8435,18 @@ namespace isobus
 		                                                      get_priority());
 	}
 
+	bool VirtualTerminalServer::get_is_status_message_held()
+	{
+		if ((!isStatusMessageHeld) &&
+		    wasObjectPoolTransferProcessed &&
+		    (!SystemTiming::time_expired_ms(objectPoolTransferTimestamp_ms, STATUS_MESSAGE_HOLD_AFTER_TRANSFER_MS)))
+		{
+			isStatusMessageHeld = true;
+			statusMessageHoldTimestamp_ms = SystemTiming::get_timestamp_ms();
+		}
+		return isStatusMessageHeld && (!SystemTiming::time_expired_ms(statusMessageHoldTimestamp_ms, STATUS_MESSAGE_HOLD_AFTER_TRANSFER_MS));
+	}
+
 	bool VirtualTerminalServer::is_end_of_object_pool_queued() const
 	{
 		LOCK_GUARD(Mutex, rxMessageQueueMutex);
@@ -8659,8 +8673,11 @@ namespace isobus
 		isAuxiliaryLearnModeReported = isAuxiliaryLearnModeActive;
 		const bool isLearnModeChanged = (wasLearnModeReported != isAuxiliaryLearnModeReported);
 		if ((isobus::SystemTiming::time_expired_ms(statusMessageTimestamp_ms, STATUS_MESSAGE_INTERVAL_MS)) &&
+		    (!get_is_status_message_held()) &&
 		    (send_status_message()))
 		{
+			isStatusMessageHeld = false;
+			wasObjectPoolTransferProcessed = false;
 			// On a fixed grid, so the period does not grow by the latency of each update() call. A status message more than
 			// a tenth of a period late restarts the grid, or the next one would follow it after less than 0.9 s
 			statusMessageTimestamp_ms = isobus::SystemTiming::get_next_period_start_ms(statusMessageTimestamp_ms, STATUS_MESSAGE_INTERVAL_MS, STATUS_MESSAGE_INTERVAL_MS / 10);
