@@ -654,7 +654,7 @@ namespace isobus
 	std::uint8_t VirtualTerminalServer::get_supported_font_styles_bitfield() const
 	{
 		// VT version 6 has to support every font style
-		return (VTVersion::Version6 == get_version()) ? 0xFF : 0x8F;
+		return (6 <= get_vt_version_byte(get_version())) ? 0xFF : 0x8F;
 	}
 
 	void VirtualTerminalServer::identify_vt()
@@ -1207,6 +1207,7 @@ namespace isobus
 		// A VT before version 5 had no defined response to an unknown function
 		if ((5 <= get_vt_version_byte(get_version())) && (!message.is_broadcast()) && (0 == number_of_running_macros()))
 		{
+			LOG_WARNING("[VT Server]: Unsupported VT function %u from address %u", message.get_uint8_at(0), message.get_identifier().get_source_address());
 			const std::array<std::uint8_t, CAN_DATA_LENGTH> buffer = {
 				static_cast<std::uint8_t>(Function::UnsupportedVTFunctionMessage),
 				message.get_uint8_at(0),
@@ -2600,7 +2601,7 @@ namespace isobus
 		const std::uint16_t objectID = get_little_endian_uint16(message.get_data(), 1);
 		const auto selectedObject = workingSet->get_object_by_id(objectID);
 		// Colour Palette objects can be selected from VT version 6 on (ISO 11783-6:2018 F.60)
-		const bool isPalette = (VTVersion::Version6 == get_version()) &&
+		const bool isPalette = (6 <= get_vt_version_byte(get_version())) &&
 		  (nullptr != selectedObject) &&
 		  (VirtualTerminalObjectType::ColourPalette == selectedObject->get_object_type());
 		const std::uint8_t errorBitfield = isPalette ? select_colour_palette(objectID, *workingSet) : select_colour_map(objectID, *workingSet);
@@ -2614,7 +2615,7 @@ namespace isobus
 			}
 
 			// From VT version 6 on, the Working Set Special Controls object follows the selected objects (ISO 11783-6:2018 F.60)
-			if (VTVersion::Version6 == get_version())
+			if (6 <= get_vt_version_byte(get_version()))
 			{
 				update_special_controls_colours(*workingSet, objectID, isPalette);
 			}
@@ -2705,7 +2706,7 @@ namespace isobus
 
 	void VirtualTerminalServer::select_initial_colours(VirtualTerminalServerManagedWorkingSet &workingSet) const
 	{
-		if (VTVersion::Version6 == get_version())
+		if (6 <= get_vt_version_byte(get_version()))
 		{
 			// Without a Working Set Special Controls object the selected palette stays, but the update can have replaced it (ISO 11783-6:2018 B.26)
 			std::uint16_t colourPaletteID = workingSet.get_selected_colour_palette();
@@ -3515,7 +3516,7 @@ namespace isobus
 
 	CANIdentifier::CANPriority VirtualTerminalServer::get_priority() const
 	{
-		return (VTVersion::Version6 == get_version()) ? CANIdentifier::CANPriority::Priority5 : CANIdentifier::CANPriority::PriorityLowest7;
+		return (6 <= get_vt_version_byte(get_version())) ? CANIdentifier::CANPriority::Priority5 : CANIdentifier::CANPriority::PriorityLowest7;
 	}
 
 	std::uint8_t VirtualTerminalServer::get_vt_version_byte(VTVersion version)
@@ -3545,6 +3546,12 @@ namespace isobus
 			case VTVersion::Version6:
 			{
 				retVal = 6;
+			}
+			break;
+
+			case VTVersion::Version7:
+			{
+				retVal = 7;
 			}
 			break;
 
@@ -3926,7 +3933,7 @@ namespace isobus
 					nameString << std::hex << std::setfill('0') << std::setw(16) << managedWorkingSet->get_control_function()->get_NAME().get_full_name();
 
 					// The wildcard came with VT version 6, so a lower version VT treats it as an ordinary label
-					const bool isDeleteAllWildcard = (VTVersion::Version6 == get_version()) &&
+					const bool isDeleteAllWildcard = (6 <= get_vt_version_byte(get_version())) &&
 					  ('*' == versionLabel.front()) &&
 					  std::all_of(versionLabel.begin() + 1, versionLabel.end(), [](std::uint8_t character) { return ' ' == character; });
 
@@ -6645,7 +6652,7 @@ namespace isobus
 	bool VirtualTerminalServer::get_uses_activation_responses(const std::shared_ptr<ControlFunction> &destination) const
 	{
 		LOCK_GUARD(Mutex, activationMessageMutex);
-		return (VTVersion::Version6 == get_version()) && (activationMessageStates.end() != activationMessageStates.find(destination));
+		return (6 <= get_vt_version_byte(get_version())) && (activationMessageStates.end() != activationMessageStates.find(destination));
 	}
 
 	std::uint8_t VirtualTerminalServer::get_next_transaction_number(ActivationMessageState &state)
@@ -6728,7 +6735,7 @@ namespace isobus
 		std::uint32_t identifier = 0;
 		std::vector<std::vector<std::uint8_t>> changedMessages;
 
-		if (VTVersion::Version6 == get_version())
+		if (6 <= get_vt_version_byte(get_version()))
 		{
 			LOCK_GUARD(Mutex, activationMessageMutex);
 			const auto entry = activationMessageStates.find(destination);

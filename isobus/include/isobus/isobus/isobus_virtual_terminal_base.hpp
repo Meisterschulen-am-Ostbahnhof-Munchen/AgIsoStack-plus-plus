@@ -46,6 +46,7 @@ namespace isobus
 			Version4, ///< Client or server supports all of VT version 4
 			Version5, ///< Client or server supports all of VT version 5
 			Version6, ///< Client or server supports all of VT version 6
+			Version7, ///< Client or server supports all of VT version 7
 			ReservedOrUnknown, ///< Reserved value, not to be used
 		};
 

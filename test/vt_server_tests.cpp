@@ -3552,6 +3552,19 @@ TEST_F(VirtualTerminalServerBusTest, AllFontStylesAreReportedByDefaultFromVersio
 	EXPECT_EQ(0xFF, response.data[7]);
 }
 
+TEST_F(VirtualTerminalServerBusTest, AVersion7VTReportsItsVersionAndKeepsTheVersion6Behaviour)
+{
+	CANMessageFrame response = {};
+
+	server->version = VirtualTerminalBase::VTVersion::Version7;
+	ASSERT_TRUE(send_and_poll({ 0xC0, 0xFF, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF }, response));
+	EXPECT_EQ(7, response.data[1]);
+	EXPECT_EQ(5, (response.identifier >> 26) & 0x07);
+
+	ASSERT_TRUE(send_and_poll({ 0xC3, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF }, response));
+	EXPECT_EQ(0xFF, response.data[7]);
+}
+
 TEST_F(VirtualTerminalServerBusTest, ExtendedGetVersionsResponseWithNoVersionsIsPaddedToOneFrame)
 {
 	server->version = VirtualTerminalBase::VTVersion::Version5;
