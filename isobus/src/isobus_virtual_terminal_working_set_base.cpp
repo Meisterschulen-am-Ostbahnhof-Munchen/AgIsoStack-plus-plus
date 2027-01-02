@@ -716,6 +716,7 @@ namespace isobus
 	{
 		std::vector<std::uint8_t> retVal = iopFilesRawData.at(index).data;
 		IopRecordWalker walker;
+		walker.set_key_press_aborted_event_supported(isKeyPressAbortedEventSupported);
 		std::uint8_t *record = retVal.data();
 		auto remainingLength = static_cast<std::uint32_t>(retVal.size());
 

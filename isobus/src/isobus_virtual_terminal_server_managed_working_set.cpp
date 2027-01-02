@@ -158,6 +158,7 @@ namespace isobus
 			}
 
 			objectPoolParser.reset(new ObjectPoolParser(existingObjects, workingSetID, std::move(existingObjectTypes)));
+			objectPoolParser->set_key_press_aborted_event_supported(isKeyPressAbortedEventSupported);
 			set_object_pool_processing_state(ObjectPoolProcessingThreadState::Running);
 			objectPoolProcessingThread.reset(new std::thread([this, onParsingEnded]() {
 				worker_thread_function();
