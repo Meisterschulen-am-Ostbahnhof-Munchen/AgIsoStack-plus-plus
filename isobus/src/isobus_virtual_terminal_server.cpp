@@ -8403,8 +8403,13 @@ namespace isobus
 	bool VirtualTerminalServer::send_control_audio_signal_termination(std::shared_ptr<ControlFunction> destination) const
 	{
 		const std::array<std::uint8_t, CAN_DATA_LENGTH> buffer = { static_cast<std::uint8_t>(Function::VTControlAudioSignalTerminationMessage), 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+		const auto workingSet = get_managed_working_set(destination);
+		// A working set of a lower version doesn't know this message (ISO 11783-6:2018 4.6.2), 0xFF is version 2 or prior (G.3)
+		const bool isLowerVersionWorkingSet = (nullptr != workingSet) &&
+		  ((4 > workingSet->get_working_set_version()) || (0xFF == workingSet->get_working_set_version()));
 		return (nullptr != destination) &&
 		  (get_vt_version_byte(get_version()) >= 4) &&
+		  (!isLowerVersionWorkingSet) &&
 		  send_activation_message({ buffer.begin(), buffer.end() }, destination);
 	}
 
