@@ -13,6 +13,7 @@
 #include "isobus/isobus/can_partnered_control_function.hpp"
 #include "isobus/isobus/isobus_device_descriptor_object_pool.hpp"
 #include "isobus/isobus/isobus_language_command_interface.hpp"
+#include "isobus/utility/event_dispatcher.hpp"
 #include "isobus/utility/processing_flags.hpp"
 
 #include <atomic>
@@ -101,7 +102,29 @@ namespace isobus
 			bool enableChangeThresholdTrigger = false; ///< Enable the change threshold trigger
 		};
 
-		/// @brief A callback for handling a value request command from the TC
+		/// @brief How an attempt to get the object pool active in the TC ended
+		struct ObjectPoolUploadResult
+		{
+			/// @brief Enumerates the ways an attempt can end
+			enum class Outcome : std::uint8_t
+			{
+				Activated, ///< The TC activated the pool. It may have had it stored already, so this doesn't prove a transfer
+				InvalidPool, ///< The pool could not be serialized or read, nothing was sent
+				NotEnoughMemory, ///< The TC refused the transfer because it has not enough memory
+				TransferRefused, ///< The TC reported an error after the transfer
+				ActivationRefused ///< The TC did not activate the pool, see the other members
+			};
+
+			Outcome outcome = Outcome::Activated; ///< How the attempt ended
+			std::uint8_t errorCodes = 0; ///< Byte 2 of the TC's answer: an error code for NotEnoughMemory and TransferRefused (ISO 11783-10 B.6.7 and B.6.9), bits for ActivationRefused (B.6.11)
+			std::uint8_t objectPoolErrorCodes = 0; ///< ActivationRefused only: the object pool error bits (ISO 11783-10 B.6.11 byte 7)
+			std::uint16_t parentObjectID = NULL_OBJECT_ID; ///< ActivationRefused only: the parent of the faulty object, NULL_OBJECT_ID if the TC named none
+			std::uint16_t faultyObjectID = NULL_OBJECT_ID; ///< ActivationRefused only: the faulty object, NULL_OBJECT_ID if the TC named none
+		};
+
+		/// @brief A callback for handling a value request command from the TC.
+		/// Return `false` if you don't supply this value. If no callback does, a TC that asked for it is told that the value isn't supported.
+		/// It can be called again for the same request, if the answer could not be sent.
 		using RequestValueCommandCallback = bool (*)(std::uint16_t elementNumber,
 		                                             std::uint16_t DDI,
 		                                             std::int32_t &processVariableValue,
@@ -112,12 +135,15 @@ namespace isobus
 		/// when the TC requests the default process data from the client. When this callback is called, you should
 		/// edit the content of the `returnedSettings` parameter to set up the triggers you want to use by default for
 		/// this process data variable.
+		/// It is only called for process data the object pool marks as part of the default set.
+		/// Return `false` to leave this process data out. If all of it is left out, the TC is told that the request isn't supported.
 		using DefaultProcessDataRequestedCallback = bool (*)(std::uint16_t elementNumber,
 		                                                     std::uint16_t DDI,
 		                                                     DefaultProcessDataSettings &returnedSettings,
 		                                                     void *parentPointer);
 
-		/// @brief A callback for handling a set value command from the TC
+		/// @brief A callback for handling a set value command from the TC.
+		/// Return `false` if you don't accept this value. If no callback does, the TC is told that the value isn't supported.
 		using ValueCommandCallback = bool (*)(std::uint16_t elementNumber,
 		                                      std::uint16_t DDI,
 		                                      std::int32_t processVariableValue,
@@ -201,7 +227,7 @@ namespace isobus
 		/// @param[in] reportToTCSupportsDocumentation Denotes if your app supports documentation
 		/// @param[in] reportToTCSupportsTCGEOWithoutPositionBasedControl Denotes if your app supports TC-GEO without position based control
 		/// @param[in] reportToTCSupportsTCGEOWithPositionBasedControl Denotes if your app supports TC-GEO with position based control
-		/// @param[in] reportToTCSupportsPeerControlAssignment Denotes if your app supports peer control assignment
+		/// @param[in] reportToTCSupportsPeerControlAssignment Denotes if your app supports peer control assignment. The client does not handle the assignments, so your app has to receive and answer them
 		/// @param[in] reportToTCSupportsImplementSectionControl Denotes if your app supports implement section control
 		void configure(std::shared_ptr<DeviceDescriptorObjectPool> DDOP,
 		               std::uint8_t maxNumberBoomsSupported,
@@ -226,7 +252,7 @@ namespace isobus
 		/// @param[in] reportToTCSupportsDocumentation Denotes if your app supports documentation
 		/// @param[in] reportToTCSupportsTCGEOWithoutPositionBasedControl Denotes if your app supports TC-GEO without position based control
 		/// @param[in] reportToTCSupportsTCGEOWithPositionBasedControl Denotes if your app supports TC-GEO with position based control
-		/// @param[in] reportToTCSupportsPeerControlAssignment Denotes if your app supports peer control assignment
+		/// @param[in] reportToTCSupportsPeerControlAssignment Denotes if your app supports peer control assignment. The client does not handle the assignments, so your app has to receive and answer them
 		/// @param[in] reportToTCSupportsImplementSectionControl Denotes if your app supports implement section control
 		void configure(std::uint8_t const *binaryDDOP,
 		               std::uint32_t DDOPSize,
@@ -251,7 +277,7 @@ namespace isobus
 		/// @param[in] reportToTCSupportsDocumentation Denotes if your app supports documentation
 		/// @param[in] reportToTCSupportsTCGEOWithoutPositionBasedControl Denotes if your app supports TC-GEO without position based control
 		/// @param[in] reportToTCSupportsTCGEOWithPositionBasedControl Denotes if your app supports TC-GEO with position based control
-		/// @param[in] reportToTCSupportsPeerControlAssignment Denotes if your app supports peer control assignment
+		/// @param[in] reportToTCSupportsPeerControlAssignment Denotes if your app supports peer control assignment. The client does not handle the assignments, so your app has to receive and answer them
 		/// @param[in] reportToTCSupportsImplementSectionControl Denotes if your app supports implement section control
 		void configure(std::shared_ptr<std::vector<std::uint8_t>> binaryDDOP,
 		               std::uint8_t maxNumberBoomsSupported,
@@ -397,6 +423,15 @@ namespace isobus
 		/// @returns true if the interface accepted the command to re-upload the pool, or false if the command cannot be handled right now
 		bool reupload_device_descriptor_object_pool(std::shared_ptr<DeviceDescriptorObjectPool> DDOP);
 
+		/// @brief Returns the event dispatcher that reports how an attempt to upload the object pool ended
+		/// @details The event comes once for every attempt the TC answered, also after a reconnect or a re-upload,
+		/// and once for a pool that can't be sent. Nothing comes for a timeout, a NACK or a broken transfer,
+		/// because the client then starts over by itself. After any outcome but Activated the client has stopped,
+		/// and initialize() starts it again. It is called on the thread that calls update() (the worker thread
+		/// if there is one), so a listener must not destroy the client or call initialize().
+		/// @returns The event dispatcher for the upload result
+		EventDispatcher<ObjectPoolUploadResult> &get_object_pool_upload_result_event_dispatcher();
+
 		/// @brief If your application has any distance triggers set up in the DDOP, you can call this function
 		/// to update the distance that the TC client uses to determine if it should send a process data value.
 		/// This should be the total distance driven by the vehicle since the application started. Not the difference between the last call and this call!
@@ -471,6 +506,17 @@ namespace isobus
 			ChangeDesignatorResponse = 0x0D ///< Sent in response to Change Designator message
 		};
 
+		/// @brief The error codes we send to refuse a process data command, from ISO11783-10 B.7
+		enum class ProcessDataErrorCodes : std::uint8_t
+		{
+			CommandNotSupported = 0x01, ///< We don't support this command
+			InvalidElementNumber = 0x02, ///< The object pool has no element with this number
+			DDINotSupportedByElement = 0x04, ///< The element has no process data with this DDI
+			TriggerMethodNotSupported = 0x08, ///< The process data does not offer this trigger method
+			ProcessDataNotSettable = 0x10, ///< The value can't be set
+			InvalidOrUnsupportedIntervalOrThreshold = 0x20 ///< The interval can't be honoured
+		};
+
 		/// @brief Stores data related to requests and commands from the TC
 		struct ProcessDataCallbackInfo
 		{
@@ -482,8 +528,9 @@ namespace isobus
 			std::int32_t lastValue; ///< Used for measurement commands to store timestamp or previous values
 			std::uint16_t elementNumber; ///< The element number for the command
 			std::uint16_t ddi; ///< The DDI for the command
-			bool ackRequested; ///< Stores if the TC used the mux that also requires a PDACK
+			bool ackRequested; ///< True if the TC waits for an answer: its value request, or its set value and acknowledge
 			bool thresholdPassed; ///< Used when the structure is being used to track measurement command thresholds to know if the threshold has been passed
+			bool initialValuePending; ///< Used for measurements, true until the value at the start was sent. For a distance interval, true whenever a value is due
 		};
 
 		/// @brief The data callback passed to the network manger's send function for the transport layer messages
@@ -501,27 +548,48 @@ namespace isobus
 		                                                         std::uint8_t *chunkBuffer,
 		                                                         void *parentPointer);
 
-		/// @brief Adds a measurement change threshold to the queue of maintained triggers, checks for duplicates.
-		/// @param[in] info The information to add to the queue
-		void add_measurement_change_threshold(ProcessDataCallbackInfo &info);
+		/// @brief Starts, changes or stops a measurement. Its stop value ends it.
+		/// @param[in] command The measurement command
+		/// @param[in] info The element, DDI and value of the command
+		/// @param[in] isFromTC If the TC sent the command. A distance interval then starts at the current distance.
+		void set_measurement(ProcessDataCommands command, const ProcessDataCallbackInfo &info, bool isFromTC = false);
 
-		/// @brief Adds a measurement distance interval to the queue of maintained triggers, checks for duplicates.
-		/// @param[in] info The information to add to the queue
-		void add_measurement_distance_interval(ProcessDataCallbackInfo &info);
+		/// @brief Sends a PDACK, or queues it for the next update() if it can't be sent or if others are already waiting
+		/// @param[in] elementNumber The element number being acked
+		/// @param[in] ddi The DDI being acked
+		/// @param[in] command The command of the message being acknowledged
+		/// @param[in] errorCodes The process data error codes of the acknowledgement, 0 for no error
+		void send_or_queue_pdack(std::uint16_t elementNumber, std::uint16_t ddi, ProcessDataCommands command, std::uint8_t errorCodes);
 
-		/// @brief Adds a measurement time interval to the queue of maintained triggers, checks for duplicates.
-		/// @param[in] info The information to add to the queue
-		void add_measurement_time_interval(ProcessDataCallbackInfo &info);
+		/// @brief Acknowledges a measurement command from the TC, and applies it unless it is refused
+		/// @param[in] command The measurement command
+		/// @param[in,out] info The element, DDI and value of the command
+		void process_measurement_command(ProcessDataCommands command, ProcessDataCallbackInfo &info);
 
-		/// @brief Adds a measurement max threshold to the queue of maintained triggers, checks for duplicates.
-		/// @param[in] info The information to add to the queue
-		void add_measurement_maximum_threshold(ProcessDataCallbackInfo &info);
+		/// @brief Checks a measurement command. An object pool supplied as bytes is not checked.
+		/// @param[in] command The measurement command
+		/// @param[in] info The element, DDI and value of the command
+		/// @returns The error codes to refuse the command with, or 0 to accept it
+		std::uint8_t get_measurement_error_codes(ProcessDataCommands command, const ProcessDataCallbackInfo &info) const;
 
-		/// @brief Adds a measurement minimum threshold to the queue of maintained triggers, checks for duplicates.
-		/// @param[in] info The information to add to the queue
-		void add_measurement_minimum_threshold(ProcessDataCallbackInfo &info);
+		/// @brief Gets the reason to refuse a value request or set value that no callback answered
+		/// @param[in] command The command to refuse
+		/// @param[in] info The element and DDI of the command
+		/// @returns The error codes to refuse the command with
+		std::uint8_t get_value_error_codes(ProcessDataCommands command, const ProcessDataCallbackInfo &info) const;
 
-		/// @brief Clears the queued requests and commands and the distance measurements. Called with `clientMutex` held.
+		/// @brief Tells the TC that its request for the default process data started nothing
+		/// @param[in] elementNumber The element the TC asked
+		void refuse_default_process_data_request(std::uint16_t elementNumber);
+
+		/// @brief Looks up process data in the object pool
+		/// @param[in] elementNumber The element number of the process data
+		/// @param[in] ddi The DDI of the process data
+		/// @param[out] errorCodes Why the pool doesn't have it, 0 if it does or if the pool was supplied as bytes and can't be searched
+		/// @returns The process data, or nullptr if it wasn't found or the pool can't be searched
+		std::shared_ptr<task_controller_object::DeviceProcessDataObject> find_process_data(std::uint16_t elementNumber, std::uint16_t ddi, std::uint8_t &errorCodes) const;
+
+		/// @brief Clears the queued requests and commands, the waiting acknowledgements and the distance measurements. Called with `clientMutex` held.
 		void clear_queues();
 
 		/// @brief Clears all measurements the TC asked for. Only called by update(), which walks them without a lock.
@@ -534,6 +602,14 @@ namespace isobus
 		/// @brief Gets the size of the pool that gets uploaded to the TC
 		/// @returns The size in bytes, 0 if there is no pool yet
 		std::uint32_t get_binary_ddop_size() const;
+
+		/// @brief Returns the version whose format the DDOP is in, which is the one we report to the TC
+		/// @returns 3 or 4
+		std::uint8_t get_ddop_version() const;
+
+		/// @brief Returns the version both sides use, the lower of the TC's and our DDOP's
+		/// @returns The version, 0 if the TC's is not known yet
+		std::uint8_t get_connection_version() const;
 
 		/// @brief Checks if a DDOP was provided via one of the configure functions
 		/// @returns true if a DDOP was provided, otherwise false
@@ -768,6 +844,15 @@ namespace isobus
 			void *parent; ///< The parent pointer, generic context value
 		};
 
+		/// @brief A PDACK that could not be sent yet
+		struct PendingAcknowledgement
+		{
+			std::uint16_t elementNumber; ///< The element number being acked
+			std::uint16_t ddi; ///< The DDI being acked
+			ProcessDataCommands command; ///< The command of the message being acknowledged
+			std::uint8_t errorCodes; ///< The process data error codes, 0 for no error
+		};
+
 		/// @brief A received message and the time it arrived
 		struct QueuedMessage
 		{
@@ -811,14 +896,16 @@ namespace isobus
 		std::vector<DefaultProcessDataRequestCallbackInfo> defaultProcessDataRequestedCallbacks; ///< A list of callbacks that will be called when the TC requests a process data value
 		std::vector<RequestValueCommandCallbackInfo> requestValueCallbacks; ///< A list of callbacks that will be called when the TC requests a process data value
 		std::vector<ValueCommandCallbackInfo> valueCommandsCallbacks; ///< A list of callbacks that will be called when the TC sets a process data value
+		EventDispatcher<ObjectPoolUploadResult> objectPoolUploadResultEventDispatcher; ///< Reports how an attempt to upload the object pool ended
 		std::list<ProcessDataCallbackInfo> queuedValueRequests; ///< A list of queued value requests that will be processed on the next update
 		std::list<ProcessDataCallbackInfo> queuedValueCommands; ///< A list of queued value commands that will be processed on the next update
+		std::list<PendingAcknowledgement> pendingAcknowledgements; ///< PDACKs that could not be sent, in the order to send them
 		std::list<ProcessDataCallbackInfo> measurementDistanceIntervalCommands; ///< A list of measurement commands that will be processed on a distance interval
 		std::list<ProcessDataCallbackInfo> measurementTimeIntervalCommands; ///< A list of measurement commands that will be processed on a time interval
 		std::list<ProcessDataCallbackInfo> measurementMinimumThresholdCommands; ///< A list of measurement commands that will be processed when the value rises above a threshold
 		std::list<ProcessDataCallbackInfo> measurementMaximumThresholdCommands; ///< A list of measurement commands that will be processed when the value drops below a threshold
 		std::list<ProcessDataCallbackInfo> measurementOnChangeThresholdCommands; ///< A list of measurement commands that will be processed when the value changes by the specified amount
-		mutable Mutex clientMutex; ///< Guards the callbacks, the pool, the queued requests and commands, the distance measurements and changes of the state. Never held while a callback runs, a line is logged or a message is sent.
+		mutable Mutex clientMutex; ///< Guards the callbacks, the pool, the queued requests and commands, the waiting acknowledgements, the distance measurements and changes of the state. Never held while a callback runs, a line is logged or a message is sent.
 		std::deque<QueuedMessage> rxMessageQueue; ///< Messages received on the CAN thread that update() has not processed yet
 		Mutex rxMessageQueueMutex; ///< Guards the queue, its size, its limit and the dropped count only
 		std::uint32_t rxMessageQueueSize_bytes = 0; ///< Bytes held by rxMessageQueue, counted as sizeof(QueuedMessage) plus the data length
@@ -849,6 +936,8 @@ namespace isobus
 		std::atomic<std::uint8_t> tcStatusBitfield{ 0 }; ///< The last received TC/DL status from the status message
 		std::uint8_t sourceAddressOfCommandBeingExecuted = 0; ///< Source address of client for which the current command is being executed
 		std::uint8_t commandBeingExecuted = 0; ///< The current command the TC is executing as reported in the status message
+		std::uint8_t generatedDDOPVersion = 0; ///< The version generatedBinaryDDOP was generated for
+		std::uint8_t reportedDDOPVersion = 0; ///< The version our last Version message reported, 0 if the TC did not ask for it in this connection
 		std::atomic<std::uint8_t> serverVersion{ 0 }; ///< The detected version of the TC Server
 		std::atomic<std::uint8_t> maxServerBootTime_s{ 0 }; ///< Maximum number of seconds from a power cycle to transmission of first �Task Controller Status message� or 0xFF
 		std::atomic<std::uint8_t> serverOptionsByte1{ 0 }; ///< The options specified in ISO 11783-10 that this TC, DL, or client meets (The definition of this byte is introduced in ISO11783-10 version 3)
