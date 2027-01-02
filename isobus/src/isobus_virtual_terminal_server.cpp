@@ -8433,6 +8433,16 @@ namespace isobus
 		                                                      get_priority());
 	}
 
+	bool VirtualTerminalServer::is_end_of_object_pool_queued() const
+	{
+		LOCK_GUARD(Mutex, rxMessageQueueMutex);
+		return std::any_of(rxMessageQueue.begin(), rxMessageQueue.end(), [](const QueuedMessage &entry) {
+			return (static_cast<std::uint32_t>(CANLibParameterGroupNumber::ECUtoVirtualTerminal) == entry.message.get_identifier().get_parameter_group_number()) &&
+			  (CAN_DATA_LENGTH <= entry.message.get_data_length()) &&
+			  (static_cast<std::uint8_t>(Function::EndOfObjectPoolMessage) == entry.message.get_data()[0]);
+		});
+	}
+
 	bool VirtualTerminalServer::send_status_message() const
 	{
 		std::array<std::uint8_t, CAN_DATA_LENGTH> buffer = { 0 };
@@ -8446,6 +8456,12 @@ namespace isobus
 				{
 					busyCodes |= get_bit(BUSY_PARSING_OBJECT_POOL_BIT);
 				}
+			}
+
+			// One that arrived while update() was working is parsed by the next update(), but the client already waits for its response
+			if (is_end_of_object_pool_queued())
+			{
+				busyCodes |= get_bit(BUSY_PARSING_OBJECT_POOL_BIT);
 			}
 
 			if (isAuxiliaryLearnModeReported)

@@ -1599,8 +1599,13 @@ namespace isobus
 		/// what the VT server is doing, such as busy flags. This message should be sent at 1 Hz.
 		/// The busy codes are busyCodesBitfield, plus the "busy parsing an object pool" bit on VT version 3 and later
 		/// while any working set's object pool is being parsed and its response has not been sent yet.
+		/// That starts when the End of Object Pool message is received, also while it still waits for update().
 		/// @returns true if the message was sent, otherwise false
 		bool send_status_message() const;
+
+		/// @brief Checks if an End of Object Pool message was received that update() has not processed yet
+		/// @returns True if one waits in the queue, otherwise false
+		bool is_end_of_object_pool_queued() const;
 
 		/// @brief Sends the list of objects that the server supports to a client, usually in
 		/// response to a "get supported objects" message, which is used by a client.
@@ -2333,7 +2338,7 @@ namespace isobus
 		};
 
 		std::deque<QueuedMessage> rxMessageQueue; ///< Messages received on the CAN thread that update() has not processed yet
-		Mutex rxMessageQueueMutex; ///< Guards rxMessageQueue, rxMessageQueueSize_bytes, maxRxMessageQueueSize_bytes, droppedRxMessageCount and droppedObjectPoolTransferSources only
+		mutable Mutex rxMessageQueueMutex; ///< Guards rxMessageQueue, rxMessageQueueSize_bytes, maxRxMessageQueueSize_bytes, droppedRxMessageCount and droppedObjectPoolTransferSources only
 		std::uint32_t rxMessageQueueSize_bytes = 0; ///< Bytes held by rxMessageQueue, counted as sizeof(QueuedMessage) plus the data length
 		std::uint32_t maxRxMessageQueueSize_bytes = DEFAULT_MAX_RX_QUEUE_SIZE_BYTES; ///< Limit on rxMessageQueueSize_bytes, guarded by rxMessageQueueMutex
 		std::uint32_t droppedRxMessageCount = 0; ///< Messages dropped since update() last reported them, guarded by rxMessageQueueMutex
