@@ -3615,8 +3615,8 @@ TEST_F(VirtualTerminalServerBusTest, TheKeyPressAbortedEventExistsFromVersion7)
 	CANMessageFrame response = {};
 	ASSERT_TRUE(send_and_poll({ 0xA7, 0x08, 0x00, 0x0C, 0xFF, 0xFF, 0xFF, 0xFF }, response));
 	const auto storedPool = workingSet->get_iop_raw_data_with_current_state(0);
-	ASSERT_LE(pool.size(), storedPool.size());
-	EXPECT_EQ(0x0C, storedPool[pool.size() - 6]);
+	ASSERT_EQ(pool.size() - 1, storedPool.size()); // Without the multiplexer byte
+	EXPECT_EQ(0x0C, storedPool[storedPool.size() - 6]);
 }
 
 TEST_F(VirtualTerminalServerBusTest, TheKeyPressAbortedEventIsRejectedBeforeVersion7)
