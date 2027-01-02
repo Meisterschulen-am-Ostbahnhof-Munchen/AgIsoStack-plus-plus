@@ -3301,6 +3301,26 @@ TEST_F(VirtualTerminalServerBusTest, StatusMessageReportsParsingUntilTheLoadVers
 	EXPECT_EQ(0x00, busyCodesAfterResponse);
 }
 
+// The End of Object Pool message can arrive while update() copies a large transfer, and the status message goes out before the next update()
+TEST_F(VirtualTerminalServerBusTest, StatusMessageReportsParsingWhileTheEndOfObjectPoolIsQueued)
+{
+	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+	receive_from_client_without_processing(internalECU, client, { 0x11, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA });
+
+	std::uint8_t busyCodes = 0xFF;
+	ASSERT_TRUE(read_status_busy_codes(*server, testPlugin, busyCodes));
+	EXPECT_EQ(0x00, busyCodes); // The transfer alone isn't parsed
+
+	receive_from_client_without_processing(internalECU, client, { 0x12, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+	ASSERT_TRUE(read_status_busy_codes(*server, testPlugin, busyCodes));
+	EXPECT_EQ(0x10, busyCodes);
+
+	CANMessageFrame responseFrame = {};
+	ASSERT_TRUE(poll_for_response(*server, testPlugin, 0x12, responseFrame));
+	ASSERT_TRUE(read_status_busy_codes(*server, testPlugin, busyCodes));
+	EXPECT_EQ(0x00, busyCodes);
+}
+
 TEST_F(VirtualTerminalServerBusTest, StatusMessageReportsParsingUntilTheEndOfObjectPoolResponseIsSent)
 {
 	server->busyCodesBitfield = 0x40; // VT is in auxiliary learn mode
