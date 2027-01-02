@@ -6523,6 +6523,25 @@ TEST_F(VirtualTerminalServerBusTest, ControlAudioSignalTerminationIsNotSentBefor
 	EXPECT_FALSE(poll_for_response(*server, testPlugin, 0x0A, frame));
 }
 
+// ISO 11783-6:2018 4.6.2: the VT does not send messages of a higher version to a lower version working set. 0xFF is version 2 and prior (G.3)
+TEST_F(VirtualTerminalServerBusTest, ControlAudioSignalTerminationIsOnlySentToAWorkingSetOfVersion4OrLater)
+{
+	server->version = VirtualTerminalBase::VTVersion::Version6;
+	receive_from_client(internalECU, client, { 0xFF, 0x01, 0x04, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+	ASSERT_EQ(1U, server->managedWorkingSetList.size());
+
+	for (const std::uint8_t workingSetVersion : { 0xFF, 2, 3, 4, 6 })
+	{
+		CANMessageFrame frame = {};
+		const bool isExpected = (4 == workingSetVersion) || (6 == workingSetVersion);
+
+		server->managedWorkingSetList.front()->set_working_set_version(workingSetVersion);
+		testPlugin.clear_queue();
+		EXPECT_EQ(isExpected, server->send_control_audio_signal_termination(client)) << "Version " << static_cast<int>(workingSetVersion);
+		EXPECT_EQ(isExpected, poll_for_response(*server, testPlugin, 0x0A, frame, 3)) << "Version " << static_cast<int>(workingSetVersion);
+	}
+}
+
 TEST_F(VirtualTerminalServerBusTest, ControlAudioSignalTerminationIsSentToTheClient)
 {
 	CANMessageFrame frame = {};
